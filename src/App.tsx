@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AdminView } from './components/AdminView';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -9,7 +9,7 @@ import { PublicView } from './components/PublicView';
 import { TopBar } from './components/TopBar';
 import { loadLocalBackupCache, saveLocalBackupCache } from './lib/backups';
 import { auth, fetchGroupData, testConnection } from './lib/firebase';
-import { fetchGroupByUsername } from './lib/groups';
+import { fetchGroupByUsername, fetchUserMemberships } from './lib/groups';
 import { ADMIN_EMAIL, type GroupData } from './types';
 
 type Route =
@@ -77,6 +77,21 @@ function NiorApp() {
   const [error, setError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
+  const [lastGroup, setLastGroup] = useState<{ username: string; groupName: string } | null>(() => {
+    try {
+      const raw = window.localStorage.getItem('nior_last_group');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { username?: unknown; groupName?: unknown };
+      if (typeof parsed?.username === 'string' && typeof parsed?.groupName === 'string') {
+        return { username: parsed.username, groupName: parsed.groupName };
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return null;
+  });
+  const autoOpenedRef = useRef(false);
+  const membershipCheckedForRef = useRef<string | null>(null);
 
   const loadFlagship = useCallback(async () => {
     setLoading(true);
@@ -105,6 +120,17 @@ function NiorApp() {
       if (!result) {
         setGroupData(null);
         setError(`No group found for @${username}.`);
+        setLastGroup((prev) => {
+          if (prev?.username === username) {
+            try {
+              window.localStorage.removeItem('nior_last_group');
+            } catch {
+              // Ignore storage errors
+            }
+            return null;
+          }
+          return prev;
+        });
       } else {
         setGroupData(result);
         saveLocalBackupCache(username, result);
@@ -152,7 +178,66 @@ function NiorApp() {
     };
   }, []);
 
+  // On fresh app open at '/', open the user's group automatically if they are in one.
+  // Home remains a secondary option when they explicitly tap HOME.
+  useEffect(() => {
+    if (autoOpenedRef.current) return;
+    if (route.page !== 'home') {
+      autoOpenedRef.current = true;
+      return;
+    }
+
+    if (lastGroup) {
+      autoOpenedRef.current = true;
+      const path =
+        lastGroup.username === 'nior-group' ? '/g/nior-group' : `/g/${lastGroup.username}`;
+      window.history.replaceState({}, '', path);
+      setRoute(parseRoute());
+      if (lastGroup.username === 'nior-group') {
+        loadFlagship();
+      }
+      return;
+    }
+
+    if (!authReady || !user) return;
+    if (membershipCheckedForRef.current === user.uid) return;
+    membershipCheckedForRef.current = user.uid;
+
+    let cancelled = false;
+    fetchUserMemberships(user.uid)
+      .then((memberships) => {
+        if (cancelled || autoOpenedRef.current) return;
+        if (memberships.length > 0) {
+          const first = memberships[0];
+          const entry = { username: first.username, groupName: first.groupName };
+          setLastGroup(entry);
+          try {
+            window.localStorage.setItem('nior_last_group', JSON.stringify(entry));
+          } catch {
+            // Ignore storage errors
+          }
+          autoOpenedRef.current = true;
+          const path = first.username === 'nior-group' ? '/g/nior-group' : `/g/${first.username}`;
+          window.history.replaceState({}, '', path);
+          setRoute(parseRoute());
+          if (first.username === 'nior-group') {
+            loadFlagship();
+          }
+        } else {
+          autoOpenedRef.current = true;
+        }
+      })
+      .catch(() => {
+        // Leave on Home if membership check fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [route.page, lastGroup, authReady, user, loadFlagship]);
+
   const navigate = (path: string, nextOpenCreate = false) => {
+    autoOpenedRef.current = true;
     if (window.location.pathname + window.location.search !== path) {
       window.history.pushState({}, '', path);
     }
@@ -179,13 +264,38 @@ function NiorApp() {
         ? 'nior-group'
         : null;
 
+  const currentGroupName =
+    route.page === 'group'
+      ? groupData?.meta?.username === route.username
+        ? groupData.settings.groupName
+        : `@${route.username}`
+      : route.page === 'flagship'
+        ? flagshipData?.settings.groupName || 'NIOR GROUP'
+        : null;
+
+  useEffect(() => {
+    if (!currentUsername || !currentGroupName) return;
+    if (route.page === 'group' && groupData?.meta?.username !== route.username) return;
+    const entry = { username: currentUsername, groupName: currentGroupName };
+    setLastGroup(entry);
+    try {
+      window.localStorage.setItem('nior_last_group', JSON.stringify(entry));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [currentUsername, currentGroupName, route, groupData]);
+
   const topBar = (
     <TopBar
       user={user}
+      isHome={route.page === 'home'}
       currentUsername={currentUsername}
+      currentGroupName={currentGroupName}
+      lastGroup={lastGroup}
       onGoHome={() => navigate('/')}
       onGoGroups={() => navigate('/groups')}
       onOpenCreate={() => navigate('/groups', true)}
+      onOpenGroup={(u) => navigate(u === 'nior-group' ? '/g/nior-group' : `/g/${u}`)}
     />
   );
 
@@ -245,7 +355,20 @@ function NiorApp() {
             groupUsername={route.username}
             onRefresh={() => loadSpecificGroup(route.username)}
             onBackToSite={() => navigate(`/g/${route.username}`)}
-            onGroupDeleted={() => navigate('/groups')}
+            onGroupDeleted={() => {
+              setLastGroup((prev) => {
+                if (prev?.username === route.username) {
+                  try {
+                    window.localStorage.removeItem('nior_last_group');
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  return null;
+                }
+                return prev;
+              });
+              navigate('/groups');
+            }}
           />
         </>
       );

@@ -153,6 +153,22 @@
         "label", "settings", "posts", "rules", "milestones",
         "postCount", "ruleCount", "milestoneCount", "createdBy", "createdAt"
       ]
+    },
+    "GroupMeeting": {
+      "title": "GroupMeeting",
+      "description": "Scheduled meeting for a group with optional link, location, and status.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "dateTime": { "type": "string", "maxLength": 60 },
+        "location": { "type": "string", "maxLength": 160 },
+        "meetingLink": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "dateTime", "location", "meetingLink", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -160,12 +176,14 @@
     "/posts/{postId}": { "schema": { "$ref": "#/entities/TeamPost" }, "description": "Flagship NIOR Group posts." },
     "/rules/{ruleId}": { "schema": { "$ref": "#/entities/GroupRule" }, "description": "Flagship NIOR Group rules." },
     "/milestones/{milestoneId}": { "schema": { "$ref": "#/entities/Milestone" }, "description": "Flagship NIOR Group milestones." },
+    "/meetings/{meetingId}": { "schema": { "$ref": "#/entities/GroupMeeting" }, "description": "Flagship NIOR Group meetings." },
     "/backups/{backupId}": { "schema": { "$ref": "#/entities/GroupBackup" }, "description": "Cloud snapshot backups for flagship NIOR Group." },
     "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Super-admin markers." },
     "/groups/{username}": { "schema": { "$ref": "#/entities/Group" }, "description": "User-created groups keyed by unique username." },
     "/groups/{username}/posts/{postId}": { "schema": { "$ref": "#/entities/TeamPost" }, "description": "Team posts for a group." },
     "/groups/{username}/rules/{ruleId}": { "schema": { "$ref": "#/entities/GroupRule" }, "description": "Rules for a group." },
     "/groups/{username}/milestones/{milestoneId}": { "schema": { "$ref": "#/entities/Milestone" }, "description": "Milestones for a group." },
+    "/groups/{username}/meetings/{meetingId}": { "schema": { "$ref": "#/entities/GroupMeeting" }, "description": "Scheduled meetings for a group." },
     "/groups/{username}/backups/{backupId}": { "schema": { "$ref": "#/entities/GroupBackup" }, "description": "Cloud snapshot backups for a group." },
     "/groups/{username}/members/{memberUid}": { "schema": { "$ref": "#/entities/GroupMember" }, "description": "Approved members of a group." },
     "/groups/{username}/joinRequests/{requesterUid}": { "schema": { "$ref": "#/entities/JoinRequest" }, "description": "Join requests for a group." },

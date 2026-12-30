@@ -1,16 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Crown,
   Link2,
-  Plus,
   Settings,
   Users,
 } from 'lucide-react';
 import {
   fetchPublicGroups,
   fetchUserMemberships,
-  normalizeUsername,
 } from '../lib/groups';
 import type { User } from 'firebase/auth';
 import type { GroupMeta, UserMembership } from '../types';
@@ -32,13 +30,11 @@ export function HomePage({
   flagshipName,
   flagshipFilled,
   flagshipTotal,
-  onCreateGroup,
   onExploreGroups,
   onOpenFlagship,
   onOpenGroup,
   onOpenGroupAdmin,
 }: HomePageProps) {
-  const [jumpInput, setJumpInput] = useState('');
   const [publicGroups, setPublicGroups] = useState<GroupMeta[]>([]);
   const [myGroups, setMyGroups] = useState<UserMembership[]>([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
@@ -74,92 +70,14 @@ export function HomePage({
   const flagshipPct =
     flagshipTotal > 0 ? Math.round((flagshipFilled / flagshipTotal) * 100) : 0;
 
-  const handleJump = (e: FormEvent) => {
-    e.preventDefault();
-    const slug = normalizeUsername(jumpInput.replace(/^@/, ''));
-    if (!slug) return;
-    if (slug === 'nior-group') {
-      onOpenFlagship();
-      return;
-    }
-    onOpenGroup(slug);
-  };
-
   return (
     <div className="nior-bg relative min-h-screen text-[var(--text)]">
       <div className="nior-grid pointer-events-none absolute inset-0" aria-hidden="true" />
 
-      <main className="relative mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6">
-        {/* Hero */}
-        <section className="flex flex-col items-center pt-10 pb-8 text-center sm:pt-16 sm:pb-12">
-          <div className="gold-tile flex h-16 w-16 items-center justify-center rounded-2xl sm:h-20 sm:w-20">
-            <Crown className="h-9 w-9 text-[#3a2700] sm:h-11 sm:w-11" strokeWidth={2.2} aria-hidden="true" />
-          </div>
-
-          <h1
-            className="font-display title-gradient mt-6 max-w-2xl text-[clamp(2rem,6vw,3.5rem)] leading-[1.08] font-black tracking-[0.04em]"
-            style={{ textWrap: 'balance' }}
-          >
-            Build your crew. Track every seat.
-          </h1>
-
-          <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#aab3d9] sm:text-base">
-            Create a group with a unique username, share an invite link, review join requests,
-            and keep team roles, rules, and milestones clear for everyone.
-          </p>
-
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={onCreateGroup}
-              className="font-display inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#ffd94d] via-[#a3e635] to-[#2ee6c8] px-7 text-xs font-black tracking-[0.12em] whitespace-nowrap text-[#10131f] shadow-[0_0_24px_rgba(163,230,53,0.42)] transition-transform hover:-translate-y-0.5 sm:text-sm"
-            >
-              <Plus className="h-4 w-4" strokeWidth={2.8} aria-hidden="true" />
-              <span>CREATE A GROUP</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onExploreGroups}
-              className="font-display inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#141636]/90 px-6 text-xs font-bold tracking-[0.12em] whitespace-nowrap text-[#eef0ff] ring-1 ring-[#2e3266] transition-colors hover:text-[#ffd94d] hover:ring-[#f5b921]/50 sm:text-sm"
-            >
-              <span>EXPLORE GROUPS</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* Quick Jump by @username */}
-          <form
-            onSubmit={handleJump}
-            className="mt-8 flex w-full max-w-lg flex-col gap-2.5 rounded-3xl bg-[#12142e]/90 p-3 ring-1 ring-[#2a2e55] sm:flex-row sm:items-center"
-          >
-            <div className="relative flex-1">
-              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 font-semibold text-[#ffd94d]">
-                @
-              </span>
-              <input
-                type="text"
-                value={jumpInput}
-                onChange={(e) => setJumpInput(e.target.value)}
-                placeholder="Open a group by username…"
-                aria-label="Group username"
-                className="min-h-11 w-full rounded-xl bg-[#0d0f26] pr-4 pl-9 text-sm text-white ring-1 ring-[#2e3266] outline-none focus:ring-[#22d3ee]"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={!jumpInput.trim()}
-              className="font-display inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#1a1e46] px-5 text-xs font-bold tracking-[0.12em] text-[#5ee7ff] ring-1 ring-[#22d3ee]/45 transition-colors hover:bg-[#22d3ee]/15 disabled:opacity-45"
-            >
-              <span>OPEN</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </form>
-        </section>
-
+      <main className="relative mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-6">
         {/* My Groups (when signed in) */}
         {user && myGroups.length > 0 && (
-          <section className="mt-4">
+          <section className="mb-6">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="font-display text-xs font-bold tracking-[0.18em] text-[#aab3d9] sm:text-sm">
                 YOUR GROUPS
@@ -258,39 +176,6 @@ export function HomePage({
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </span>
           </button>
-        </section>
-
-        {/* How It Works */}
-        <section className="mt-10 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-3xl bg-[#12142e]/85 p-5 ring-1 ring-[#2a2e55]">
-            <h3 className="font-display text-sm font-bold text-[#ffd94d]">
-              01. Claim your link
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-[#9aa3c7]">
-              Pick a unique username and get a shareable group page plus a secret invite link you
-              can reset anytime.
-            </p>
-          </div>
-
-          <div className="rounded-3xl bg-[#12142e]/85 p-5 ring-1 ring-[#2a2e55]">
-            <h3 className="font-display text-sm font-bold text-[#2ee6a8]">
-              02. Control who joins
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-[#9aa3c7]">
-              Choose approval-based join requests, instant invite-link joining, or open access—and
-              assign members directly to vacant seats.
-            </p>
-          </div>
-
-          <div className="rounded-3xl bg-[#12142e]/85 p-5 ring-1 ring-[#2a2e55]">
-            <h3 className="font-display text-sm font-bold text-[#5ee7ff]">
-              03. Edit from Admin
-            </h3>
-            <p className="mt-2 text-sm leading-relaxed text-[#9aa3c7]">
-              Only the group owner can edit team posts, rules, and milestones while everyone else
-              gets a clean read-only roster.
-            </p>
-          </div>
         </section>
 
         {/* Recent Public Groups */}

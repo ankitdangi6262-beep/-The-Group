@@ -8,7 +8,6 @@ import {
   Check,
   Cloud,
   Copy,
-  Crown,
   Database,
   Download,
   Flag,
@@ -39,6 +38,7 @@ import {
   parseAndValidateBackupJson,
   restoreFromBackupPayload,
 } from '../lib/backups';
+import { MeetingsManager } from './MeetingsManager';
 import {
   auth,
   createMilestone,
@@ -268,7 +268,7 @@ export function AdminView({
             <Lock className="h-7 w-7 text-[#3a2700]" strokeWidth={2.2} aria-hidden="true" />
           </div>
           <h1 className="font-display title-gradient text-2xl font-black tracking-[0.06em]">
-            {groupUsername ? `@${groupUsername.toUpperCase()}` : 'NIOR ADMIN'}
+            {groupUsername ? `@${groupUsername.toUpperCase()}` : 'AUREX ADMIN'}
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[#9aa3c7]">
             Sign in with the group owner&apos;s Google account to manage posts, rules, milestones,
@@ -356,12 +356,14 @@ export function AdminView({
         { id: 'posts', label: 'Posts' },
         { id: 'rules', label: 'Rules' },
         { id: 'milestones', label: 'Milestones' },
+        { id: 'meetings', label: 'Meetings' },
         { id: 'branding', label: 'Settings' },
       ]
     : [
         { id: 'posts', label: 'Posts' },
         { id: 'rules', label: 'Rules' },
         { id: 'milestones', label: 'Milestones' },
+        { id: 'meetings', label: 'Meetings' },
         { id: 'branding', label: 'Branding' },
       ];
 
@@ -372,9 +374,12 @@ export function AdminView({
       <main className="relative mx-auto w-full max-w-4xl px-4 pb-16 sm:px-6">
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2a2e55]/80 py-5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="gold-tile flex h-11 w-11 shrink-0 items-center justify-center rounded-xl">
-              <Crown className="h-6 w-6 text-[#3a2700]" strokeWidth={2.2} aria-hidden="true" />
-            </div>
+            <img
+              src="/aurex-logo.png"
+              alt="Aurex"
+              referrerPolicy="no-referrer"
+              className="h-11 w-11 shrink-0 rounded-xl ring-1 ring-[#f5b921]/50 shadow-[0_0_16px_rgba(34,211,238,0.2)]"
+            />
             <div className="min-w-0">
               <h1 className="font-display title-gradient truncate text-lg font-black tracking-[0.06em] sm:text-2xl">
                 {data?.settings.groupName || 'NIOR GROUP'}
@@ -555,6 +560,15 @@ export function AdminView({
               busy={busy}
               setBusy={setBusy}
               onRefresh={onRefresh}
+              notify={notify}
+            />
+          ) : tab === 'meetings' ? (
+            <MeetingsManager
+              groupUsername={meta?.username ?? null}
+              groupName={data?.settings.groupName || 'NIOR GROUP'}
+              displayName={user.displayName || user.email?.split('@')[0] || 'Owner'}
+              busy={busy}
+              setBusy={setBusy}
               notify={notify}
             />
           ) : (

@@ -31,6 +31,10 @@ export const LIMITS = {
   NOTE_MAX: 280,
   ORDER_MAX: 1000,
   BACKUP_LABEL_MAX: 80,
+  MEETING_TITLE_MAX: 100,
+  MEETING_DESC_MAX: 300,
+  MEETING_LOCATION_MAX: 160,
+  MEETING_LINK_MAX: 300,
 } as const;
 
 export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
@@ -192,5 +196,19 @@ export interface GroupBackup extends BackupPayload {
   createdAt: Date | null;
 }
 
-export type PublicTab = 'team' | 'rules' | 'milestone';
-export type AdminTab = 'requests' | 'members' | 'posts' | 'rules' | 'milestones' | 'branding';
+export type MeetingStatus = 'upcoming' | 'completed' | 'cancelled';
+
+export interface GroupMeeting {
+  id: string;
+  title: string;
+  description: string;
+  dateTime: string;
+  location: string;
+  meetingLink: string;
+  status: MeetingStatus;
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
+}
+
+export type PublicTab = 'team' | 'rules' | 'milestone' | 'meetings';
+export type AdminTab = 'requests' | 'members' | 'posts' | 'rules' | 'milestones' | 'meetings' | 'branding';

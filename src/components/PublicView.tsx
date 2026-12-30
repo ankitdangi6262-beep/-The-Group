@@ -2,18 +2,36 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { signInWithPopup, type User } from 'firebase/auth';
 import {
   Briefcase,
+  Calendar,
+  CalendarPlus,
   Check,
+  Clock,
   Copy,
-  Crown,
+  ExternalLink,
   Flag,
   Link2,
   Lock,
   LogOut,
+  MapPin,
+  MessageCircle,
+  Phone,
+  RefreshCw,
   ShieldAlert,
   UserPlus,
   Users,
+  Video,
   X,
 } from 'lucide-react';
+import {
+  buildWhatsAppCallInviteText,
+  buildWhatsAppShareUrl,
+  computeMeetingCountdown,
+  downloadMeetingIcs,
+  downloadWeeklySundayIcs,
+  generateCallRoomUrl,
+  getWeeklySundayScheduleState,
+  isWhatsAppUrl,
+} from '../lib/callRoom';
 import { auth, googleProvider } from '../lib/firebase';
 import {
   buildGroupUrl,
@@ -25,15 +43,19 @@ import {
   submitJoinRequest,
 } from '../lib/groups';
 import { ICON_MAP } from '../lib/icons';
+import { fetchMeetings, updateMeeting } from '../lib/meetings';
 import {
   LIMITS,
   type GroupData,
+  type GroupMeeting,
   type GroupMember,
   type JoinRequest,
   type Milestone,
   type PublicTab,
   type TeamPost,
 } from '../types';
+import { MeetingCallModal } from './MeetingCallModal';
+import { formatMeetingDate } from './MeetingsManager';
 
 interface PublicViewProps {
   data: GroupData | null;
@@ -51,6 +73,7 @@ const TABS: { id: PublicTab; label: string }[] = [
   { id: 'team', label: 'TEAM' },
   { id: 'rules', label: 'RULES' },
   { id: 'milestone', label: 'MILESTONE' },
+  { id: 'meetings', label: 'MEETINGS' },
 ];
 
 export function PublicView({
@@ -70,6 +93,15 @@ export function PublicView({
   const [showJoinModal, setShowJoinModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [meetings, setMeetings] = useState<GroupMeeting[]>([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [activeCall, setActiveCall] = useState<{
+    meeting: GroupMeeting | null;
+    title: string;
+    roomUrl: string;
+    mode: 'video' | 'audio';
+  } | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -114,6 +146,31 @@ export function PublicView({
     loadMembership();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta?.username, user?.uid]);
+
+  const loadMeetings = async () => {
+    setMeetingsLoading(true);
+    try {
+      const list = await fetchMeetings(meta?.username ?? null);
+      setMeetings(list);
+    } catch {
+      // Non-fatal; empty state displayed
+    } finally {
+      setMeetingsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'meetings') return;
+    loadMeetings();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, meta?.username]);
+
+  useEffect(() => {
+    if (activeTab !== 'meetings') return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [activeTab]);
 
   const handleCopyLink = async () => {
     const url = meta
@@ -204,9 +261,12 @@ export function PublicView({
 
       <main className="relative mx-auto w-full max-w-3xl px-4 pb-16 sm:px-6">
         <header className="flex items-center gap-3 pt-5 sm:gap-4 sm:pt-6">
-          <div className="gold-tile flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-16 sm:w-16">
-            <Crown className="h-7 w-7 text-[#3a2700]" strokeWidth={2.2} aria-hidden="true" />
-          </div>
+          <img
+            src="/aurex-logo.png"
+            alt="Aurex"
+            referrerPolicy="no-referrer"
+            className="h-12 w-12 shrink-0 rounded-2xl ring-1 ring-[#f5b921]/55 shadow-[0_0_22px_rgba(34,211,238,0.25)] sm:h-16 sm:w-16"
+          />
 
           <div className="min-w-0 flex-1">
             <h1 className="font-display title-gradient truncate text-[clamp(1.3rem,6.6vw,2.9rem)] leading-none font-black tracking-[0.06em] whitespace-nowrap">
@@ -469,6 +529,12 @@ export function PublicView({
               {posts.length} fields · {milestones.length} milestones
             </p>
           )}
+          {activeTab === 'meetings' && meetings.length > 0 && (
+            <p className="ml-1 text-sm text-[#9aa3c7] tabular-nums">
+              {meetings.filter((m) => m.status === 'upcoming').length} upcoming · {meetings.length}{' '}
+              total
+            </p>
+          )}
         </nav>
 
         <section className="mt-5">
@@ -567,6 +633,334 @@ export function PublicView({
               </ul>
             )
           )}
+
+          {data && activeTab === 'meetings' && (() => {
+            const sunday = getWeeklySundayScheduleState(nowMs);
+            const sundayRoomUrl = generateCallRoomUrl(meta?.username ?? null, 'sunday-12pm');
+
+            return (
+            <div className="space-y-4">
+              {/* Recurring Weekly Sunday 12:00 PM Meeting Card */}
+              <div
+                className={`rounded-3xl bg-[#12142e]/92 p-5 ring-1 ${
+                  sunday.phase === 'live'
+                    ? 'filled-glow ring-[#2ee6a8]/70'
+                    : 'ring-[#f5b921]/55'
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-display text-base font-bold text-white sm:text-lg">
+                        Every Sunday Meeting
+                      </h2>
+                      <span className="text-xs font-semibold text-[#ffd94d]">
+                        · Weekly · 12:00 PM
+                      </span>
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-1.5 text-xs font-bold tabular-nums sm:text-sm">
+                      {sunday.phase === 'live' ? (
+                        <span className="inline-flex items-center gap-1.5 text-[#2ee6a8]">
+                          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#2ee6a8]" />
+                          <Clock className="h-4 w-4" aria-hidden="true" />
+                          LIVE NOW · {sunday.countdown.label}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-[#ffd94d]">
+                          <Clock className="h-4 w-4" aria-hidden="true" />
+                          Starts in {sunday.countdown.label}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#c6cbf0] sm:text-sm">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="h-4 w-4 text-[#5ee7ff]" aria-hidden="true" />
+                        Next: {sunday.formattedDate}
+                      </span>
+                      <span className="text-[#9aa3c7]">· Repeats every Sunday at 12:00 PM</span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveCall({
+                        meeting: null,
+                        title: `${groupName} — Sunday 12:00 PM`,
+                        roomUrl: sundayRoomUrl,
+                        mode: 'video',
+                      })
+                    }
+                    className="font-display inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ffd94d] to-[#2ee6c8] px-4 text-xs font-black tracking-[0.08em] text-[#10131f]"
+                  >
+                    <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Video Call</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveCall({
+                        meeting: null,
+                        title: `${groupName} — Sunday 12:00 PM`,
+                        roomUrl: sundayRoomUrl,
+                        mode: 'audio',
+                      })
+                    }
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#141636] px-3.5 text-xs font-bold text-[#ffd94d] ring-1 ring-[#f5b921]/45 hover:bg-[#f5b921]/15"
+                  >
+                    <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Voice Call</span>
+                  </button>
+                  <a
+                    href={buildWhatsAppShareUrl(
+                      buildWhatsAppCallInviteText({
+                        title: 'Every Sunday Meeting (12:00 PM)',
+                        groupName,
+                        whenLabel: sunday.formattedDate,
+                        roomUrl: sundayRoomUrl,
+                      })
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Send Sunday 12:00 PM meeting invite on WhatsApp"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#25D366]/15 px-3.5 text-xs font-bold text-[#4ade80] ring-1 ring-[#25D366]/50 hover:bg-[#25D366]/25"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>WhatsApp</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => downloadWeeklySundayIcs(groupName, sundayRoomUrl)}
+                    title="Add weekly Sunday 12:00 PM reminder to your calendar"
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#0d0f26] px-3 text-xs font-medium text-[#c6cbf0] ring-1 ring-[#2e3266] hover:text-[#5ee7ff]"
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Add Weekly</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={meetingsLoading}
+                    onClick={loadMeetings}
+                    aria-label="Refresh meetings"
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#141636] px-3 text-xs font-semibold text-[#5ee7ff] ring-1 ring-[#22d3ee]/40 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${meetingsLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span className="hidden sm:inline">Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {meetingsLoading && meetings.length === 0 ? (
+                <p className="py-16 text-center text-sm text-[#9aa3c7]">Loading meetings…</p>
+              ) : meetings.length === 0 ? (
+                <div className="rounded-3xl border border-dashed border-[#2e3266] bg-[#0d0f26]/60 px-6 py-12 text-center">
+                  <Calendar className="mx-auto mb-2.5 h-7 w-7 text-[#9aa3c7]" aria-hidden="true" />
+                  <p className="text-sm text-[#c6cbf0]">No meetings scheduled yet.</p>
+                  <p className="mt-1 text-xs text-[#9aa3c7]">
+                    Use Video Call or Voice Call above anytime to talk live with your group.
+                  </p>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={onOpenAdmin}
+                      className="mt-4 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#1a1e46] px-4 text-xs font-semibold text-[#ffd94d] ring-1 ring-[#f5b921]/45 hover:bg-[#f5b921]/15"
+                    >
+                      <span>Schedule in Admin</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ul className="flex flex-col gap-3 sm:gap-4">
+                  {meetings.map((m, index) => {
+                    const countdown =
+                      m.status === 'upcoming'
+                        ? computeMeetingCountdown(m.dateTime, nowMs)
+                        : null;
+                    const callUrl =
+                      m.meetingLink || generateCallRoomUrl(meta?.username ?? null, m.id);
+
+                    return (
+                      <li
+                        key={m.id}
+                        className={`card-in rounded-3xl bg-[#12142e]/92 p-5 ring-1 ${
+                          countdown?.phase === 'live'
+                            ? 'ring-[#2ee6a8]/65'
+                            : m.status === 'upcoming'
+                              ? 'ring-[#22d3ee]/55'
+                              : m.status === 'completed'
+                                ? 'ring-[#2ee6a8]/35'
+                                : 'ring-[#fb7185]/35'
+                        }`}
+                        style={{ animationDelay: `${Math.min(index, 10) * 50}ms` }}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="font-display text-base font-bold text-white sm:text-lg">
+                                {m.title}
+                              </h2>
+                              <span
+                                className={`text-xs font-semibold capitalize ${
+                                  m.status === 'upcoming'
+                                    ? 'text-[#5ee7ff]'
+                                    : m.status === 'completed'
+                                      ? 'text-[#2ee6a8]'
+                                      : 'text-[#fb8fa5]'
+                                }`}
+                              >
+                                · {m.status}
+                              </span>
+                            </div>
+
+                            {countdown && countdown.phase !== 'none' && (
+                              <div className="mt-2 flex items-center gap-1.5 text-xs font-bold tabular-nums sm:text-sm">
+                                {countdown.phase === 'live' ? (
+                                  <span className="inline-flex items-center gap-1.5 text-[#2ee6a8]">
+                                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#2ee6a8]" />
+                                    <Clock className="h-4 w-4" aria-hidden="true" />
+                                    LIVE · {countdown.label}
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5 text-[#ffd94d]">
+                                    <Clock className="h-4 w-4" aria-hidden="true" />
+                                    Starts in {countdown.label}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#c6cbf0] sm:text-sm">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar className="h-4 w-4 text-[#ffd94d]" aria-hidden="true" />
+                                {formatMeetingDate(m.dateTime)}
+                              </span>
+                              {m.location && (
+                                <span className="inline-flex items-center gap-1.5 text-[#9aa3c7]">
+                                  <MapPin className="h-4 w-4 text-[#5ee7ff]" aria-hidden="true" />
+                                  {m.location}
+                                </span>
+                              )}
+                            </div>
+
+                            {m.description && (
+                              <p className="mt-2.5 break-words text-sm leading-relaxed text-[#aab3d9]">
+                                {m.description}
+                              </p>
+                            )}
+
+                            <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                              {m.status !== 'cancelled' && isWhatsAppUrl(m.meetingLink) ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveCall({
+                                      meeting: m,
+                                      title: m.title,
+                                      roomUrl: callUrl,
+                                      mode: 'audio',
+                                    })
+                                  }
+                                  className="font-display inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#25D366] px-4 text-xs font-black tracking-[0.06em] whitespace-nowrap text-[#062412]"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>WhatsApp Call</span>
+                                </button>
+                              ) : (
+                                m.status !== 'cancelled' && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setActiveCall({
+                                          meeting: m,
+                                          title: m.title,
+                                          roomUrl: callUrl,
+                                          mode: 'video',
+                                        })
+                                      }
+                                      className="font-display inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ffd94d] to-[#2ee6c8] px-4 text-xs font-black tracking-[0.08em] whitespace-nowrap text-[#10131f]"
+                                    >
+                                      <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Video Call</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setActiveCall({
+                                          meeting: m,
+                                          title: m.title,
+                                          roomUrl: callUrl,
+                                          mode: 'audio',
+                                        })
+                                      }
+                                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#141636] px-3.5 text-xs font-bold whitespace-nowrap text-[#ffd94d] ring-1 ring-[#f5b921]/45 hover:bg-[#f5b921]/15"
+                                    >
+                                      <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Voice Call</span>
+                                    </button>
+                                  </>
+                                )
+                              )}
+
+                              <a
+                                href={buildWhatsAppShareUrl(
+                                  buildWhatsAppCallInviteText({
+                                    title: m.title,
+                                    groupName,
+                                    whenLabel: formatMeetingDate(m.dateTime),
+                                    roomUrl: callUrl,
+                                  })
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Share meeting invite on WhatsApp"
+                                className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-[#25D366]/15 px-3 text-xs font-bold text-[#4ade80] ring-1 ring-[#25D366]/50 hover:bg-[#25D366]/25"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>WhatsApp</span>
+                              </a>
+
+                              {m.dateTime && (
+                                <button
+                                  type="button"
+                                  onClick={() => downloadMeetingIcs(m, groupName)}
+                                  title="Save to calendar (.ics)"
+                                  className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full bg-[#0d0f26] px-3 text-xs font-medium text-[#c6cbf0] ring-1 ring-[#2e3266] hover:text-[#5ee7ff]"
+                                >
+                                  <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Calendar</span>
+                                </button>
+                              )}
+
+                              {m.meetingLink && (
+                                <a
+                                  href={m.meetingLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex min-h-9 items-center gap-1 px-2 text-xs font-semibold text-[#5ee7ff] hover:underline"
+                                >
+                                  <span>Link</span>
+                                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+            );
+          })()}
         </section>
 
         <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#2a2e55]/60 pt-5 text-xs text-[#9aa3c7]">
@@ -604,6 +998,32 @@ export function PublicView({
             });
             await loadMembership();
           }}
+        />
+      )}
+      {activeCall && (
+        <MeetingCallModal
+          title={activeCall.title}
+          groupName={groupName}
+          roomUrl={activeCall.roomUrl}
+          initialMode={activeCall.mode}
+          displayName={user?.displayName || user?.email?.split('@')[0] || undefined}
+          canEndMeeting={Boolean(
+            isOwner && activeCall.meeting && activeCall.meeting.status !== 'completed'
+          )}
+          onClose={() => setActiveCall(null)}
+          onMarkCompleted={
+            isOwner && activeCall.meeting
+              ? async () => {
+                  const target = activeCall.meeting!;
+                  await updateMeeting(meta?.username ?? null, target.id, { status: 'completed' });
+                  await loadMeetings();
+                  setFeedback({
+                    kind: 'success',
+                    text: `Marked "${target.title}" as completed.`,
+                  });
+                }
+              : undefined
+          }
         />
       )}
     </div>

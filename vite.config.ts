@@ -12,13 +12,13 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+        includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'aurex-logo.png'],
         manifest: {
           id: '/',
-          name: 'NIOR Group',
-          short_name: 'NIOR',
-          description: 'Create groups with unique usernames, invite links, join requests, rules, and milestones.',
-          theme_color: '#0b0a24',
+          name: 'Aurex',
+          short_name: 'Aurex',
+          description: 'Private group circles with roles, rules, milestones, weekly Sunday meetings, and live video & WhatsApp calls.',
+          theme_color: '#080b2a',
           background_color: '#050510',
           display: 'standalone',
           orientation: 'portrait-primary',

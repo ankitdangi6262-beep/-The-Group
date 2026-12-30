@@ -195,6 +195,24 @@ service cloud.firestore {
         && data.createdAt is timestamp && data.createdAt == request.time;
     }
 
+    function isValidMeeting(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'dateTime', 'location', 'meetingLink', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'dateTime', 'location', 'meetingLink', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.description is string && data.description.size() <= 300
+        && data.dateTime is string && data.dateTime.size() <= 60
+        && data.location is string && data.location.size() <= 160
+        && data.meetingLink is string && data.meetingLink.size() <= 300
+        && (data.meetingLink == '' || data.meetingLink.matches('^https?://.*'))
+        && data.status is string && data.status in ['upcoming', 'completed', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
     // --- Flagship NIOR Group Root Collections ---
     match /settings/{docId} {
       allow get: if docId == 'site' && isValidId(docId);
@@ -238,6 +256,17 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['postId', 'text', 'completed', 'order', 'updatedAt'])
         && (incoming().postId == null || incoming().postId == existing().postId || existsAfter(/databases/$(database)/documents/posts/$(incoming().postId)));
       allow delete: if isSuperAdmin() && isValidId(milestoneId);
+    }
+
+    match /meetings/{meetingId} {
+      allow get: if isValidId(meetingId);
+      allow list: if true;
+      allow create: if isSuperAdmin() && isValidId(meetingId) && isValidMeeting(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(meetingId) && isValidMeeting(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'dateTime', 'location', 'meetingLink', 'status', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(meetingId);
     }
 
     match /backups/{backupId} {
@@ -352,6 +381,23 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['postId', 'text', 'completed', 'order', 'updatedAt'])
           && (incoming().postId == null || incoming().postId == existing().postId || existsAfter(/databases/$(database)/documents/groups/$(username)/posts/$(incoming().postId)));
         allow delete: if isValidUsername(username) && isValidId(milestoneId)
+          && (isGroupOwner(username) || isSuperAdmin());
+      }
+
+      // Subcollection: Group Meetings
+      match /meetings/{meetingId} {
+        allow get: if isValidUsername(username) && isValidId(meetingId);
+        allow list: if isValidUsername(username);
+        allow create: if isValidUsername(username) && isValidId(meetingId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidMeeting(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidUsername(username) && isValidId(meetingId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidMeeting(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'dateTime', 'location', 'meetingLink', 'status', 'updatedAt']);
+        allow delete: if isValidUsername(username) && isValidId(meetingId)
           && (isGroupOwner(username) || isSuperAdmin());
       }
 
