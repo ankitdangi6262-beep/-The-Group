@@ -1,0 +1,511 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(u) {
+      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-z0-9][a-z0-9_-]{2,29}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isSuperAdmin() {
+      return isVerified()
+        && (
+          request.auth.token.email == 'ankitdangi6262@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function groupDoc(username) {
+      return get(/databases/$(database)/documents/groups/$(username));
+    }
+
+    function groupExists(username) {
+      return exists(/databases/$(database)/documents/groups/$(username));
+    }
+
+    function isGroupOwner(username) {
+      return isVerified()
+        && groupExists(username)
+        && groupDoc(username).data.ownerId == request.auth.uid;
+    }
+
+    function isValidIcon(icon) {
+      return icon is string && icon in [
+        'scale', 'briefcase', 'calculator', 'shield',
+        'wrench', 'trending', 'heart', 'crown',
+        'flag', 'target', 'cpu', 'globe'
+      ];
+    }
+
+    function isValidOrder(order) {
+      return order is number && order >= 0 && order <= 1000;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['groupName', 'subtitle', 'updatedAt'])
+        && data.keys().hasOnly(['groupName', 'subtitle', 'updatedAt'])
+        && data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 60
+        && data.subtitle is string && data.subtitle.size() <= 160
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidTeamPost(data) {
+      return data.keys().hasAll(['profession', 'personName', 'description', 'icon', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['profession', 'personName', 'description', 'icon', 'order', 'createdAt', 'updatedAt'])
+        && data.profession is string && data.profession.size() >= 1 && data.profession.size() <= 100
+        && (data.personName == null || (data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 80))
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 240
+        && isValidIcon(data.icon)
+        && isValidOrder(data.order)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidGroupRule(data) {
+      return data.keys().hasAll(['text', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['text', 'order', 'createdAt', 'updatedAt'])
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 300
+        && isValidOrder(data.order)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidMilestone(data) {
+      return data.keys().hasAll(['postId', 'text', 'completed', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['postId', 'text', 'completed', 'order', 'createdAt', 'updatedAt'])
+        && (data.postId == null || isValidId(data.postId))
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 300
+        && data.completed is bool
+        && isValidOrder(data.order)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidGroup(data, username) {
+      return data.keys().hasAll([
+          'username', 'groupName', 'subtitle', 'ownerId', 'ownerName',
+          'visibility', 'joinMode', 'inviteCode', 'memberCount',
+          'postCount', 'filledCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'username', 'groupName', 'subtitle', 'ownerId', 'ownerName',
+          'visibility', 'joinMode', 'inviteCode', 'memberCount',
+          'postCount', 'filledCount', 'createdAt', 'updatedAt'
+        ])
+        && data.username == username && isValidUsername(data.username)
+        && data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 60
+        && data.subtitle is string && data.subtitle.size() <= 160
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+        && data.visibility is string && data.visibility in ['public', 'unlisted']
+        && data.joinMode is string && data.joinMode in ['request', 'invite_auto', 'open']
+        && data.inviteCode is string && data.inviteCode.size() >= 8 && data.inviteCode.size() <= 32 && data.inviteCode.matches('^[a-zA-Z0-9]+$')
+        && data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 10000
+        && data.postCount is number && data.postCount >= 0 && data.postCount <= 200
+        && data.filledCount is number && data.filledCount >= 0 && data.filledCount <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidGroupMember(data, memberUid) {
+      return data.keys().hasAll(['userId', 'displayName', 'role', 'assignedPostId', 'joinedVia', 'joinedAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'role', 'assignedPostId', 'joinedVia', 'inviteCode', 'joinedAt', 'updatedAt'])
+        && data.userId == memberUid && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role is string && data.role in ['owner', 'member']
+        && (data.assignedPostId == null || isValidId(data.assignedPostId))
+        && data.joinedVia is string && data.joinedVia in ['owner', 'request', 'invite', 'open']
+        && (!('inviteCode' in data) || data.inviteCode == null || (data.inviteCode is string && data.inviteCode.size() <= 32 && data.inviteCode.matches('^[a-zA-Z0-9]+$')))
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidJoinRequest(data, requesterUid) {
+      return data.keys().hasAll(['userId', 'displayName', 'preferredPostId', 'note', 'invited', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'preferredPostId', 'note', 'invited', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == requesterUid && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (data.preferredPostId == null || isValidId(data.preferredPostId))
+        && data.note is string && data.note.size() <= 280
+        && data.invited is bool
+        && data.status is string && data.status in ['pending', 'approved', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidUserMembership(data, username) {
+      return data.keys().hasAll(['username', 'groupName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['username', 'groupName', 'role', 'joinedAt'])
+        && data.username == username && isValidUsername(data.username)
+        && data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 60
+        && data.role is string && data.role in ['owner', 'member']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidBackup(data) {
+      return data.keys().hasAll([
+          'label', 'settings', 'posts', 'rules', 'milestones',
+          'postCount', 'ruleCount', 'milestoneCount', 'createdBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'label', 'settings', 'posts', 'rules', 'milestones',
+          'postCount', 'ruleCount', 'milestoneCount', 'createdBy', 'createdAt'
+        ])
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.settings is map
+        && data.settings.keys().hasAll(['groupName', 'subtitle'])
+        && data.settings.keys().hasOnly(['groupName', 'subtitle'])
+        && data.settings.groupName is string && data.settings.groupName.size() >= 1 && data.settings.groupName.size() <= 60
+        && data.settings.subtitle is string && data.settings.subtitle.size() <= 160
+        && data.posts is list && data.posts.size() <= 100
+        && (data.posts.size() == 0 || data.posts[0] is map)
+        && data.rules is list && data.rules.size() <= 150
+        && (data.rules.size() == 0 || data.rules[0] is map)
+        && data.milestones is list && data.milestones.size() <= 250
+        && (data.milestones.size() == 0 || data.milestones[0] is map)
+        && data.postCount is number && data.postCount >= 0 && data.postCount <= 100
+        && data.ruleCount is number && data.ruleCount >= 0 && data.ruleCount <= 150
+        && data.milestoneCount is number && data.milestoneCount >= 0 && data.milestoneCount <= 250
+        && data.createdBy is string && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    // --- Flagship NIOR Group Root Collections ---
+    match /settings/{docId} {
+      allow get: if docId == 'site' && isValidId(docId);
+      allow list: if false;
+      allow create: if isSuperAdmin() && docId == 'site' && isValidId(docId) && isValidSiteSettings(incoming());
+      allow update: if isSuperAdmin() && docId == 'site' && isValidId(docId) && isValidSiteSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'subtitle', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /posts/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if true;
+      allow create: if isSuperAdmin() && isValidId(postId) && isValidTeamPost(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(postId) && isValidTeamPost(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['profession', 'personName', 'description', 'icon', 'order', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(postId);
+    }
+
+    match /rules/{ruleId} {
+      allow get: if isValidId(ruleId);
+      allow list: if true;
+      allow create: if isSuperAdmin() && isValidId(ruleId) && isValidGroupRule(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(ruleId) && isValidGroupRule(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'order', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(ruleId);
+    }
+
+    match /milestones/{milestoneId} {
+      allow get: if isValidId(milestoneId);
+      allow list: if true;
+      allow create: if isSuperAdmin() && isValidId(milestoneId) && isValidMilestone(incoming())
+        && incoming().createdAt == request.time
+        && (incoming().postId == null || existsAfter(/databases/$(database)/documents/posts/$(incoming().postId)));
+      allow update: if isSuperAdmin() && isValidId(milestoneId) && isValidMilestone(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['postId', 'text', 'completed', 'order', 'updatedAt'])
+        && (incoming().postId == null || incoming().postId == existing().postId || existsAfter(/databases/$(database)/documents/posts/$(incoming().postId)));
+      allow delete: if isSuperAdmin() && isValidId(milestoneId);
+    }
+
+    match /backups/{backupId} {
+      allow get: if isSuperAdmin() && isValidId(backupId);
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(backupId) && isValidBackup(incoming());
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(backupId);
+    }
+
+    // --- Multi-Tenant User Groups (/groups/{username}) ---
+    match /groups/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if resource.data.visibility == 'public'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isSuperAdmin();
+
+      allow create: if isVerified()
+        && isValidUsername(username)
+        && isValidGroup(incoming(), username)
+        && incoming().ownerId == request.auth.uid
+        && incoming().memberCount == 1
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/groups/$(username)/members/$(request.auth.uid));
+
+      allow update: if isValidUsername(username)
+        && isValidGroup(incoming(), username)
+        && incoming().username == existing().username
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Tier 1: Owner or Super Admin
+          (
+            (isSignedIn() && existing().ownerId == request.auth.uid && request.auth.token.email_verified == true)
+            || isSuperAdmin()
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'groupName', 'subtitle', 'ownerName', 'visibility', 'joinMode',
+            'inviteCode', 'memberCount', 'postCount', 'filledCount', 'updatedAt'
+          ])
+          ||
+          // Tier 2: Verified user incrementing memberCount by 1 on atomic self-join
+          (
+            isVerified()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+            && incoming().memberCount == existing().memberCount + 1
+            && !exists(/databases/$(database)/documents/groups/$(username)/members/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/groups/$(username)/members/$(request.auth.uid))
+          )
+          ||
+          // Tier 2: Verified member decrementing memberCount by 1 on atomic self-leave
+          (
+            isVerified()
+            && existing().ownerId != request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+            && incoming().memberCount == existing().memberCount - 1
+            && exists(/databases/$(database)/documents/groups/$(username)/members/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/groups/$(username)/members/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isValidUsername(username)
+        && (isGroupOwner(username) || isSuperAdmin());
+
+      // Subcollection: Group Posts
+      match /posts/{postId} {
+        allow get: if isValidUsername(username) && isValidId(postId);
+        allow list: if isValidUsername(username);
+        allow create: if isValidUsername(username) && isValidId(postId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidTeamPost(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidUsername(username) && isValidId(postId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidTeamPost(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['profession', 'personName', 'description', 'icon', 'order', 'updatedAt']);
+        allow delete: if isValidUsername(username) && isValidId(postId)
+          && (isGroupOwner(username) || isSuperAdmin());
+      }
+
+      // Subcollection: Group Rules
+      match /rules/{ruleId} {
+        allow get: if isValidUsername(username) && isValidId(ruleId);
+        allow list: if isValidUsername(username);
+        allow create: if isValidUsername(username) && isValidId(ruleId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidGroupRule(incoming())
+          && incoming().createdAt == request.time;
+        allow update: if isValidUsername(username) && isValidId(ruleId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidGroupRule(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'order', 'updatedAt']);
+        allow delete: if isValidUsername(username) && isValidId(ruleId)
+          && (isGroupOwner(username) || isSuperAdmin());
+      }
+
+      // Subcollection: Group Milestones
+      match /milestones/{milestoneId} {
+        allow get: if isValidUsername(username) && isValidId(milestoneId);
+        allow list: if isValidUsername(username);
+        allow create: if isValidUsername(username) && isValidId(milestoneId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidMilestone(incoming())
+          && incoming().createdAt == request.time
+          && (incoming().postId == null || existsAfter(/databases/$(database)/documents/groups/$(username)/posts/$(incoming().postId)));
+        allow update: if isValidUsername(username) && isValidId(milestoneId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidMilestone(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['postId', 'text', 'completed', 'order', 'updatedAt'])
+          && (incoming().postId == null || incoming().postId == existing().postId || existsAfter(/databases/$(database)/documents/groups/$(username)/posts/$(incoming().postId)));
+        allow delete: if isValidUsername(username) && isValidId(milestoneId)
+          && (isGroupOwner(username) || isSuperAdmin());
+      }
+
+      // Subcollection: Cloud Backup Snapshots (Owner / Super Admin only)
+      match /backups/{backupId} {
+        allow get: if isValidUsername(username) && isValidId(backupId)
+          && (isGroupOwner(username) || isSuperAdmin());
+        allow list: if isValidUsername(username)
+          && (isGroupOwner(username) || isSuperAdmin());
+        allow create: if isValidUsername(username) && isValidId(backupId)
+          && (isGroupOwner(username) || isSuperAdmin())
+          && isValidBackup(incoming());
+        allow update: if false;
+        allow delete: if isValidUsername(username) && isValidId(backupId)
+          && (isGroupOwner(username) || isSuperAdmin());
+      }
+
+      // Subcollection: Group Members (No email PII stored)
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidUsername(username) && isValidId(memberUid)
+          && (request.auth.uid == memberUid || isGroupOwner(username) || isSuperAdmin());
+        allow list: if isSignedIn() && isValidUsername(username)
+          && (resource.data.userId == request.auth.uid || isGroupOwner(username) || isSuperAdmin());
+
+        allow create: if isVerified() && isValidUsername(username) && isValidId(memberUid)
+          && isValidGroupMember(incoming(), memberUid)
+          && incoming().joinedAt == request.time
+          && (
+            // Group creator joining their own newly created group as owner
+            (
+              memberUid == request.auth.uid
+              && incoming().role == 'owner'
+              && incoming().joinedVia == 'owner'
+              && getAfter(/databases/$(database)/documents/groups/$(username)).data.ownerId == request.auth.uid
+            )
+            ||
+            // Group owner / super admin approving a member
+            (
+              (isGroupOwner(username) || isSuperAdmin())
+              && incoming().role == 'member'
+            )
+            ||
+            // Self-join on open group
+            (
+              memberUid == request.auth.uid
+              && incoming().role == 'member'
+              && incoming().joinedVia == 'open'
+              && groupExists(username)
+              && groupDoc(username).data.joinMode == 'open'
+            )
+            ||
+            // Self-join via valid invite code on invite_auto group
+            (
+              memberUid == request.auth.uid
+              && incoming().role == 'member'
+              && incoming().joinedVia == 'invite'
+              && groupExists(username)
+              && groupDoc(username).data.joinMode == 'invite_auto'
+              && 'inviteCode' in incoming()
+              && incoming().inviteCode == groupDoc(username).data.inviteCode
+            )
+          );
+
+        allow update: if isVerified() && isValidUsername(username) && isValidId(memberUid)
+          && isValidGroupMember(incoming(), memberUid)
+          && incoming().userId == existing().userId
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().role == existing().role
+          && incoming().joinedVia == existing().joinedVia
+          && (
+            (
+              (isGroupOwner(username) || isSuperAdmin())
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'assignedPostId', 'updatedAt'])
+            )
+            ||
+            (
+              request.auth.uid == memberUid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerified() && isValidUsername(username) && isValidId(memberUid)
+          && (
+            (isGroupOwner(username) || isSuperAdmin()) && existing().role != 'owner'
+            || (request.auth.uid == memberUid && existing().role != 'owner')
+          );
+      }
+
+      // Subcollection: Join Requests (keyed by requesterUid to prevent duplicate spam)
+      match /joinRequests/{requesterUid} {
+        allow get: if isSignedIn() && isValidUsername(username) && isValidId(requesterUid)
+          && (request.auth.uid == requesterUid || isGroupOwner(username) || isSuperAdmin());
+        allow list: if isSignedIn() && isValidUsername(username)
+          && (resource.data.userId == request.auth.uid || isGroupOwner(username) || isSuperAdmin());
+
+        allow create: if isVerified() && isValidUsername(username) && isValidId(requesterUid)
+          && requesterUid == request.auth.uid
+          && isValidJoinRequest(incoming(), requesterUid)
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && groupExists(username)
+          && !exists(/databases/$(database)/documents/groups/$(username)/members/$(requesterUid));
+
+        allow update: if isVerified() && isValidUsername(username) && isValidId(requesterUid)
+          && isValidJoinRequest(incoming(), requesterUid)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && (
+            // Group owner approving or declining
+            (
+              (isGroupOwner(username) || isSuperAdmin())
+              && incoming().status in ['approved', 'declined']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+            ||
+            // Requester re-applying after decline or updating pending note
+            (
+              request.auth.uid == requesterUid
+              && existing().status in ['pending', 'declined']
+              && incoming().status == 'pending'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredPostId', 'note', 'invited', 'status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerified() && isValidUsername(username) && isValidId(requesterUid)
+          && (request.auth.uid == requesterUid || isGroupOwner(username) || isSuperAdmin());
+      }
+    }
+
+    // --- Private User Membership Index (/users/{uid}/memberships/{username}) ---
+    match /users/{uid}/memberships/{username} {
+      allow get: if isSignedIn() && isValidId(uid) && isValidUsername(username)
+        && request.auth.uid == uid;
+      allow list: if isSignedIn() && isValidId(uid)
+        && request.auth.uid == uid;
+      allow create, update: if isVerified() && isValidId(uid) && isValidUsername(username)
+        && isValidUserMembership(incoming(), username)
+        && (
+          request.auth.uid == uid && existsAfter(/databases/$(database)/documents/groups/$(username)/members/$(uid))
+          || (isGroupOwner(username) || isSuperAdmin()) && existsAfter(/databases/$(database)/documents/groups/$(username)/members/$(uid))
+        );
+      allow delete: if isVerified() && isValidId(uid) && isValidUsername(username)
+        && (request.auth.uid == uid || isGroupOwner(username) || isSuperAdmin());
+    }
+
+    // --- Admins Marker & Connection Test ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}

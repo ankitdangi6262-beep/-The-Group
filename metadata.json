@@ -1,0 +1,6 @@
+{
+  "name": "NIOR Group",
+  "description": "NIOR Group team roster, rules, and milestones portal with owner-only admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

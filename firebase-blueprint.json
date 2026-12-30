@@ -1,0 +1,174 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Public display branding and configuration for the flagship NIOR Group.",
+      "type": "object",
+      "properties": {
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupName", "subtitle", "updatedAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "A user-created group identified by its unique lowercase username.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9][a-z0-9_-]{2,29}$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subtitle": { "type": "string", "maxLength": 160 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["public", "unlisted"] },
+        "joinMode": { "type": "string", "enum": ["request", "invite_auto", "open"] },
+        "inviteCode": { "type": "string", "minLength": 8, "maxLength": 32, "pattern": "^[a-zA-Z0-9]+$" },
+        "memberCount": { "type": "number" },
+        "postCount": { "type": "number" },
+        "filledCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "username", "groupName", "subtitle", "ownerId", "ownerName",
+        "visibility", "joinMode", "inviteCode", "memberCount",
+        "postCount", "filledCount", "createdAt", "updatedAt"
+      ]
+    },
+    "TeamPost": {
+      "title": "TeamPost",
+      "description": "A team role/seat in a group, either filled by a member or vacant.",
+      "type": "object",
+      "properties": {
+        "profession": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "personName": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "icon": {
+          "type": "string",
+          "enum": ["scale", "briefcase", "calculator", "shield", "wrench", "trending", "heart", "crown", "flag", "target", "cpu", "globe"]
+        },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["profession", "personName", "description", "icon", "order", "createdAt", "updatedAt"]
+    },
+    "GroupRule": {
+      "title": "GroupRule",
+      "description": "A numbered core rule of a group.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "order", "createdAt", "updatedAt"]
+    },
+    "Milestone": {
+      "title": "Milestone",
+      "description": "A milestone item belonging to a specific team post or general group (postId null).",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "completed": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "text", "completed", "order", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Approved member record of a group (no PII email stored).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "assignedPostId": { "type": "string", "maxLength": 128 },
+        "joinedVia": { "type": "string", "enum": ["owner", "request", "invite", "open"] },
+        "inviteCode": { "type": "string", "maxLength": 32 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "role", "assignedPostId", "joinedVia", "joinedAt", "updatedAt"]
+    },
+    "JoinRequest": {
+      "title": "JoinRequest",
+      "description": "Request to join a group submitted by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "preferredPostId": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 280 },
+        "invited": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "preferredPostId", "note", "invited", "status", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Private index of groups a user owns or has joined.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 3, "maxLength": 30 },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "groupName", "role", "joinedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed admin access marker; client writes forbidden.",
+      "type": "object",
+      "properties": {
+        "active": { "type": "boolean" }
+      },
+      "required": ["active"]
+    },
+    "GroupBackup": {
+      "title": "GroupBackup",
+      "description": "Cloud snapshot backup of a group's branding, posts, rules, and milestones.",
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "settings": { "type": "object" },
+        "posts": { "type": "array" },
+        "rules": { "type": "array" },
+        "milestones": { "type": "array" },
+        "postCount": { "type": "number" },
+        "ruleCount": { "type": "number" },
+        "milestoneCount": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "label", "settings", "posts", "rules", "milestones",
+        "postCount", "ruleCount", "milestoneCount", "createdBy", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{docId}": { "schema": { "$ref": "#/entities/SiteSettings" }, "description": "Flagship NIOR Group settings." },
+    "/posts/{postId}": { "schema": { "$ref": "#/entities/TeamPost" }, "description": "Flagship NIOR Group posts." },
+    "/rules/{ruleId}": { "schema": { "$ref": "#/entities/GroupRule" }, "description": "Flagship NIOR Group rules." },
+    "/milestones/{milestoneId}": { "schema": { "$ref": "#/entities/Milestone" }, "description": "Flagship NIOR Group milestones." },
+    "/backups/{backupId}": { "schema": { "$ref": "#/entities/GroupBackup" }, "description": "Cloud snapshot backups for flagship NIOR Group." },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Super-admin markers." },
+    "/groups/{username}": { "schema": { "$ref": "#/entities/Group" }, "description": "User-created groups keyed by unique username." },
+    "/groups/{username}/posts/{postId}": { "schema": { "$ref": "#/entities/TeamPost" }, "description": "Team posts for a group." },
+    "/groups/{username}/rules/{ruleId}": { "schema": { "$ref": "#/entities/GroupRule" }, "description": "Rules for a group." },
+    "/groups/{username}/milestones/{milestoneId}": { "schema": { "$ref": "#/entities/Milestone" }, "description": "Milestones for a group." },
+    "/groups/{username}/backups/{backupId}": { "schema": { "$ref": "#/entities/GroupBackup" }, "description": "Cloud snapshot backups for a group." },
+    "/groups/{username}/members/{memberUid}": { "schema": { "$ref": "#/entities/GroupMember" }, "description": "Approved members of a group." },
+    "/groups/{username}/joinRequests/{requesterUid}": { "schema": { "$ref": "#/entities/JoinRequest" }, "description": "Join requests for a group." },
+    "/users/{uid}/memberships/{username}": { "schema": { "$ref": "#/entities/UserMembership" }, "description": "Private index of groups belonging to a user." }
+  }
+}
